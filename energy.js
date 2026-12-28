@@ -155,22 +155,18 @@ function coachFor(entries, habitCounts = {}) {
   };
 }
 
-// 14天實驗計畫，第1到3天基準，第4天前測，第5到10天任務，第11到13天行動，第14天後測
+// 7天挑戰計畫，第1天前測與基準，第2到6天行動打卡，第7天後測驗證
 function experimentPlan(startDate) {
   const phases = [
-    { days: '第1到3天', name: '基準記錄', task: '照平常生活，記錄電器使用時數，不要刻意省' },
-    { days: '第4天', name: '前測', task: '做節電知識與情境決策前測，選一個承諾挑戰' },
-    { days: '第5到10天', name: '偵探任務', task: '完成案件任務，每天打卡有沒有做到挑戰' },
-    { days: '第11到13天', name: '實際行動', task: '持續執行挑戰，記錄舒適度，不要為了省電犧牲安全與健康' },
-    { days: '第14天', name: '後測驗證', task: '做後測，再記錄一次電器，比較估算度數與行為改變' },
+    { days: '第1天', name: '前測與基準記錄', task: '做節電知識與情境決策前測，照平常生活記錄電器使用時數，選一個承諾挑戰' },
+    { days: '第2到6天', name: '行動挑戰', task: '每天執行承諾挑戰並打卡，記錄舒適度，不要為了省電犧牲安全與健康' },
+    { days: '第7天', name: '後測驗證', task: '做後測，再記錄一次電器，比較估算度數與行為改變' },
   ];
-  return { startDate: startDate || null, totalDays: 14, phases };
+  return { startDate: startDate || null, totalDays: 7, phases };
 }
 function phaseForDay(day) {
-  if (day <= 3) return '基準記錄';
-  if (day === 4) return '前測';
-  if (day <= 10) return '偵探任務';
-  if (day <= 13) return '實際行動';
+  if (day <= 1) return '前測與基準記錄';
+  if (day <= 6) return '行動挑戰';
   return '後測驗證';
 }
 

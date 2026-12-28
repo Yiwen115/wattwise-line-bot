@@ -87,8 +87,8 @@ function monsterText(s) {
 }
 function help() {
   return '歡迎來到WATTWISE AI節電偵探，不用拆電器、不用碰電線，拍照只拍電器外觀不拍人，機器人不保存照片\n' +
-    '玩法，1點開始解謎選組別角色和案件，2先投票猜誰是耗電真兇，3一步一步記錄電器，瓦數不知道就用估計會標明，4看能源帳本和AI教練挑戰，5加入14天實驗每天打卡驗證\n' +
-    '圖文選單五格，開始解謎、記錄電器、我的線索、能源帳本、14天實驗\n' +
+    '玩法，1點開始解謎選組別角色和案件，2先投票猜誰是耗電真兇，3一步一步記錄電器，瓦數不知道就用估計會標明，4看能源帳本和AI教練挑戰，5加入7天挑戰每天打卡驗證\n' +
+    '圖文選單六格，開始解謎、記錄電器、我的線索、能源帳本、7天挑戰、使用說明\n' +
     '升級功能，打我的數位孿生看個人用電輪廓，打情境推理練決策，打策略引擎看三種方案，打成效驗證看證據等級，記錄電表加數字存實測\n' +
     '教師打建立場次拿加入碼，學生打加入場次加六位數字，沒手機可以紙本代輸入\n' +
     '誠實說明，典型功率是估計不是實測，AI教練目前是規則版，碳排沒有係數來源不換算';
@@ -104,11 +104,11 @@ function pendingTask(s) {
     case 'record': return `記錄電器，目前第${s.entries.length + 1}樣，步驟${s.step || '選電器'}`;
     case 'interrogate': return `AI追問第${s.answerRound}/3輪`;
     case 'choose_commitment': return '選AI教練挑戰承諾';
-    case 'experiment_offer': return '決定要不要加入14天實驗';
+    case 'experiment_offer': return '決定要不要加入7天挑戰';
     case 'quiz': return `${s.quiz && s.quiz.kind === 'post' ? '後測' : '前測'}第${(s.quiz ? s.quiz.index : 0) + 1}題`;
-    case 'checkin': return `14天實驗第${s.experiment ? s.experiment.day : '?'}天打卡`;
+    case 'checkin': return `7天挑戰第${s.experiment ? s.experiment.day : '?'}天打卡`;
     case 'checkin_comfort': return '回答今天舒適度';
-    case 'verify_offer': return '決定再記錄一次驗證或完成實驗';
+    case 'verify_offer': return '決定再記錄一次驗證或完成挑戰';
     case 'replay': return '回答第二次意願';
     case 'scenario': return `情境推理第${s.scenario ? s.scenario.index + 1 : 1}/3題`;
     case 'done': return '已結案，可以重新開始或選下一個案件';
@@ -145,8 +145,8 @@ function coachText(s) {
 function experimentText(s) {
   const plan = experimentPlan(s.experiment && s.experiment.startDate);
   const head = s.experiment
-    ? `14天實驗進行中，開始日期${s.experiment.startDate}，今天是第${s.experiment.day}天，${phaseForDay(s.experiment.day)}，已打卡${s.experiment.checkins.length}次，前測${s.experiment.preScore == null ? '還沒做' : s.experiment.preScore + '分'}，後測${s.experiment.postScore == null ? '還沒做' : s.experiment.postScore + '分'}`
-    : '14天實驗還沒加入，先完成案件和承諾挑戰再加入';
+    ? `7天挑戰進行中，開始日期${s.experiment.startDate}，今天是第${s.experiment.day}天，${phaseForDay(s.experiment.day)}，已打卡${s.experiment.checkins.length}次，前測${s.experiment.preScore == null ? '還沒做' : s.experiment.preScore + '分'}，後測${s.experiment.postScore == null ? '還沒做' : s.experiment.postScore + '分'}`
+    : '7天挑戰還沒加入，先完成案件和承諾挑戰再加入';
   return `${head}\n${plan.phases.map(p => `${p.days}，${p.name}，${p.task}`).join('\n')}\n每天打卡一次，示範時可以打模擬下一天，會標明是模擬不是真的過了一天`;
 }
 function twinText(s) {
@@ -233,8 +233,8 @@ function finishRecord(s) {
     s.state = 'verify_offer'; s.step = null;
     const base = s.summary;
     const diff = base && base.totalDailyKwh != null && sum.totalDailyKwh != null ? Math.round((base.totalDailyKwh - sum.totalDailyKwh) * 1000) / 1000 : null;
-    return msg(`驗證帳本一天約${fmt(sum.totalDailyKwh)}度，基準一天約${base ? fmt(base.totalDailyKwh) : '未算'}度，${diff == null ? '還不能比較' : diff > 0 ? `估算少了${fmt(diff)}度` : diff < 0 ? `估算多了${fmt(-diff)}度` : '估算沒有變'}\n這是估算比較，不是電表實測，季節和生活作息不同也會影響\n點完成實驗做結案`,
-      ['完成實驗', '能源帳本', 'AI教練']);
+    return msg(`驗證帳本一天約${fmt(sum.totalDailyKwh)}度，基準一天約${base ? fmt(base.totalDailyKwh) : '未算'}度，${diff == null ? '還不能比較' : diff > 0 ? `估算少了${fmt(diff)}度` : diff < 0 ? `估算多了${fmt(-diff)}度` : '估算沒有變'}\n這是估算比較，不是電表實測，季節和生活作息不同也會影響\n點完成挑戰做結案`,
+      ['完成挑戰', '能源帳本', 'AI教練']);
   }
   s.summary = sum; s.culprit = sum.topAppliance; s.tiedTop = sum.tiedTop;
   addFragment(s, 'ledger', `碎片，能源帳本，最耗電是${sum.tiedTop.join('和')}`);
@@ -281,7 +281,7 @@ function finishExperiment(s) {
   s.state = 'replay';
   const exp = s.experiment;
   const gain = exp && exp.preScore != null && exp.postScore != null ? exp.postScore - exp.preScore : null;
-  return msg(`14天實驗完成，打卡${exp ? exp.checkins.length : 0}次，做到挑戰${exp ? exp.checkins.filter(c => c.done).length : 0}次，前測${exp ? exp.preScore : '未做'}分，後測${exp ? exp.postScore : '未做'}分，${gain == null ? '還不能算進步' : gain > 0 ? `進步${gain}分` : gain < 0 ? `退步${-gain}分，要看是不是題目或狀態影響` : '分數一樣，要看行為有沒有改變'}\n舒適度紀錄，${exp ? exp.checkins.map(c => c.comfort).filter(Boolean).join('，') : '無'}\n最後問，你想再玩一次嗎`,
+  return msg(`7天挑戰完成，打卡${exp ? exp.checkins.length : 0}次，做到挑戰${exp ? exp.checkins.filter(c => c.done).length : 0}次，前測${exp ? exp.preScore : '未做'}分，後測${exp ? exp.postScore : '未做'}分，${gain == null ? '還不能算進步' : gain > 0 ? `進步${gain}分` : gain < 0 ? `退步${-gain}分，要看是不是題目或狀態影響` : '分數一樣，要看行為有沒有改變'}\n舒適度紀錄，${exp ? exp.checkins.map(c => c.comfort).filter(Boolean).join('，') : '無'}\n最後問，你想再玩一次嗎`,
     REPLAY);
 }
 function endingText(s) {
@@ -345,18 +345,18 @@ function handle(s, raw, rng = Math.random) {
   }
   if (text === '紙本代輸入' || text === '代輸入模式') { s.mode = 'paper'; touch(s, 'paper_mode'); return msg('紙本代輸入模式，沒手機的學生用紙本，組長或老師代為輸入，資料會標記代輸入，打結束代輸入回LINE模式', ['開始解謎', '結束代輸入']); }
   if (text === '結束代輸入' || text === 'LINE模式') { s.mode = 'line'; return msg('回到LINE模式', ['繼續解謎', '目前進度']); }
-  if (['使用說明', '說明'].includes(text)) return msg(help(), ['開始解謎', '記錄電器', '能源帳本', '14天實驗']);
+  if (['使用說明', '說明'].includes(text)) return msg(help(), ['開始解謎', '記錄電器', '能源帳本', '7天挑戰']);
   if (text === '目前進度' || text === '繼續解謎') {
     return msg(`目前進度，${pendingTask(s)}${s.group ? `，${s.group}` : ''}${s.role ? `，${s.role}` : ''}${s.caseId ? `，${CASES[s.caseId].short}` : ''}\n${fragmentsText(s)}`,
-      ['開始解謎', '我的線索', '能源帳本', '14天實驗']);
+      ['開始解謎', '我的線索', '能源帳本', '7天挑戰']);
   }
   if (text === '我的線索') return msg(cluesText(s), ['開始解謎', '能源帳本', 'AI教練']);
-  if (text === '能源帳本') return msg(ledgerText(s), ['記錄電器', 'AI教練', '14天實驗']);
+  if (text === '能源帳本') return msg(ledgerText(s), ['記錄電器', 'AI教練', '7天挑戰']);
   if (text === 'AI教練') return msg(coachText(s), s.challengeOptions || ['記錄電器', '開始解謎']);
   if (['我的數位孿生', '能源數位孿生', '數位孿生', '個人能源數位孿生'].includes(text)) return msg(twinText(s), ['策略引擎', '情境推理', '能源帳本']);
   if (['情境推理', '情境挑戰', '節能推理'].includes(text)) return startScenario(s);
   if (['策略引擎', '節能策略', 'AI策略'].includes(text)) return msg(strategyText(s), ['選保守方案', '選積極方案', '選舒適方案', 'AI教練']);
-  if (['成效驗證', '驗證成效', '驗證結果'].includes(text)) return msg(verifyText(s), ['記錄電表', '14天實驗', '能源帳本']);
+  if (['成效驗證', '驗證成效', '驗證結果'].includes(text)) return msg(verifyText(s), ['記錄電表', '7天挑戰', '能源帳本']);
   if (text === '記錄電表') return msg('打記錄電表加電表累積度數，例記錄電表1234.5，隔一週再記一次，驗證等級才能升到A，只拍電表數字不拍人', ['成效驗證', '目前進度']);
   const meterMatch = text.match(/^記錄電表\s*(\d+(?:\.\d+)?)$/);
   if (meterMatch) {
@@ -385,11 +385,11 @@ function handle(s, raw, rng = Math.random) {
     addFragment(s, 'commitment', `碎片，承諾卡，${s.commitment}`);
     if (s.state === 'choose_commitment') {
       s.state = 'experiment_offer';
-      return msg(`已選${plan.name}當承諾，${plan.desc}，估算一天省約${plan.savedDailyKwh}度，這是假設區間不是保證\n下一步加入14天實驗驗證，要加入嗎`, ['加入14天實驗', '先不加入', '成效驗證']);
+      return msg(`已選${plan.name}當承諾，${plan.desc}，估算一天省約${plan.savedDailyKwh}度，這是假設區間不是保證\n下一步加入7天挑戰驗證，要加入嗎`, ['加入7天挑戰', '先不加入', '成效驗證']);
     }
-    return msg(`已選${plan.name}，做${plan.actions.join('和')}，估算一天省約${plan.savedDailyKwh}度，一個月約${plan.savedMonthlyKwh}度，這是假設不是保證，執行後打成效驗證`, ['14天實驗', '成效驗證', '我的數位孿生']);
+    return msg(`已選${plan.name}，做${plan.actions.join('和')}，估算一天省約${plan.savedDailyKwh}度，一個月約${plan.savedMonthlyKwh}度，這是假設不是保證，執行後打成效驗證`, ['7天挑戰', '成效驗證', '我的數位孿生']);
   }
-  if (text === '14天實驗') {
+  if (text === '7天挑戰' || text === '14天實驗') { // 舊選單相容
     if (s.experiment && s.state === 'checkin') return msg(`${experimentText(s)}\n今天第${s.experiment.day}天，${phaseForDay(s.experiment.day)}，挑戰${s.commitment}，今天有做到嗎`, ['有做到', '沒做到', '今天休息']);
     return msg(experimentText(s), s.experiment ? ['每日打卡', '能源帳本', 'AI教練'] : ['開始解謎', '記錄電器']);
   }
@@ -407,7 +407,7 @@ function handle(s, raw, rng = Math.random) {
   }
   if (text === '情境試算' || text === '省電試算') {
     const sc = savingsScenario(s.entries, { reduceTopHoursRate: 0.2, cutStandbyRate: 0.5 });
-    return msg(`${sc.label}\n假設最耗電電器少開20%，待機砍半，一天約省${fmt(sc.savedDailyKwh)}度，一個月約省${fmt(sc.savedMonthlyKwh)}度，試算後要實際執行再記錄驗證`, ['AI教練', '14天實驗']);
+    return msg(`${sc.label}\n假設最耗電電器少開20%，待機砍半，一天約省${fmt(sc.savedDailyKwh)}度，一個月約省${fmt(sc.savedMonthlyKwh)}度，試算後要實際執行再記錄驗證`, ['AI教練', '7天挑戰']);
   }
   if (text === '重新開始') {
     const keep = { classCode: s.classCode, isTeacher: s.isTeacher, mode: s.mode, completedCases: s.completedCases, habitCounts: s.habitCounts, entries: s.entries, summary: s.summary, scenarioResults: s.scenarioResults, selectedStrategy: s.selectedStrategy, meterReadings: s.meterReadings };
@@ -421,7 +421,7 @@ function handle(s, raw, rng = Math.random) {
   }
   // 跳關擋下
   if (text === '記錄電器' && !s.caseId) return msg('還不能跳關，先點開始解謎選組別、角色和案件，再記錄電器', ['開始解謎']);
-  if (text === '每日打卡' && !s.experiment) return msg('還不能打卡，先完成案件、選承諾挑戰，再加入14天實驗', ['開始解謎', '14天實驗']);
+  if (text === '每日打卡' && !s.experiment) return msg('還不能打卡，先完成案件、選承諾挑戰，再加入7天挑戰', ['開始解謎', '7天挑戰']);
   if (text === '開始解謎') {
     if (s.state !== 'idle' && s.state !== 'done' && s.group) {
       return msg(`進度有記住，不會重置，${s.group}${s.role ? '，' + s.role : ''}，未完成任務，${pendingTask(s)}`, ['繼續解謎', '我的線索', '能源帳本']);
@@ -555,19 +555,19 @@ function handle(s, raw, rng = Math.random) {
     s.commitment = text; touch(s, 'commitment');
     addFragment(s, 'commitment', `碎片，承諾卡，${text}`);
     s.state = 'experiment_offer';
-    return msg(`承諾卡定案，${text}\n下一步加入14天實驗驗證有沒有真的改變，第1到3天基準記錄，第4天前測，第5到10天任務，第11到13天行動，第14天後測\n要加入嗎`,
-      ['加入14天實驗', '先不加入', '14天實驗']);
+    return msg(`承諾卡定案，${text}\n下一步加入7天挑戰驗證有沒有真的改變，第1天前測與基準記錄，第2到6天行動挑戰每天打卡，第7天後測驗證\n要加入嗎`,
+      ['加入7天挑戰', '先不加入', '7天挑戰']);
   }
   if (s.state === 'experiment_offer') {
     if (text === '先不加入') { s.state = 'replay'; return msg('先不加入也可以，案件先結案，最後問，你想再玩一次嗎', REPLAY); }
-    if (text === '加入14天實驗' || text === '14天實驗') {
+    if (['加入7天挑戰', '7天挑戰', '加入14天實驗', '14天實驗'].includes(text)) { // 舊指令相容
       s.experiment = { startDate: today(), day: 1, checkins: [], preScore: null, postScore: null, simulatedDays: 0 };
       touch(s, 'join_experiment');
       const out = startQuiz(s, 'pre');
-      out[0].text = `加入14天實驗，開始日期${s.experiment.startDate}，先做前測，答錯沒關係，這是基準\n` + out[0].text;
+      out[0].text = `加入7天挑戰，開始日期${s.experiment.startDate}，先做前測，答錯沒關係，這是基準\n` + out[0].text;
       return out;
     }
-    return msg('要加入14天實驗嗎，點按鈕就好', ['加入14天實驗', '先不加入']);
+    return msg('要加入7天挑戰嗎，點按鈕就好', ['加入7天挑戰', '先不加入']);
   }
   if (s.state === 'quiz' && s.quiz) {
     const q = QUIZ[s.quiz.index];
@@ -582,15 +582,15 @@ function handle(s, raw, rng = Math.random) {
     const score = s.quiz.score; const kind = s.quiz.kind; s.quiz = null;
     if (kind === 'pre') {
       s.experiment.preScore = score; s.state = 'checkin';
-      return msg(`${correct ? '答對了' : '這題答錯'}，${q.why}\n前測完成，${score}/${QUIZ.length}分\n第1天，基準記錄，照平常生活，挑戰是${s.commitment}，今天有做到嗎`,
+      return msg(`${correct ? '答對了' : '這題答錯'}，${q.why}\n前測完成，${score}/${QUIZ.length}分\n第1天，前測與基準記錄，照平常生活，挑戰是${s.commitment}，今天有做到嗎`,
         ['有做到', '沒做到', '今天休息']);
     }
     s.experiment.postScore = score; s.state = 'verify_offer';
-    return msg(`${correct ? '答對了' : '這題答錯'}，${q.why}\n後測完成，${score}/${QUIZ.length}分，前測${s.experiment.preScore}分\n可以再記錄一次電器驗證估算度數，或直接完成實驗`,
-      ['再記錄一次驗證', '完成實驗']);
+    return msg(`${correct ? '答對了' : '這題答錯'}，${q.why}\n後測完成，${score}/${QUIZ.length}分，前測${s.experiment.preScore}分\n可以再記錄一次電器驗證估算度數，或直接完成挑戰`,
+      ['再記錄一次驗證', '完成挑戰']);
   }
   if (text === '每日打卡' && s.experiment) {
-    if (s.state !== 'checkin') return msg(`現在不是打卡步驟，未完成任務，${pendingTask(s)}`, ['繼續解謎', '14天實驗']);
+    if (s.state !== 'checkin') return msg(`現在不是打卡步驟，未完成任務，${pendingTask(s)}`, ['繼續解謎', '7天挑戰']);
     return msg(`第${s.experiment.day}天，${phaseForDay(s.experiment.day)}，挑戰${s.commitment}，今天有做到嗎`, ['有做到', '沒做到', '今天休息']);
   }
   if (s.state === 'checkin') {
@@ -606,20 +606,20 @@ function handle(s, raw, rng = Math.random) {
     if (!COMFORT.includes(text)) return msg('選今天舒適度，點按鈕就好', COMFORT);
     const c = { ...s.pendingCheckin, comfort: text };
     s.experiment.checkins.push(c); s.pendingCheckin = null; s.comfort = text; touch(s, 'checkin');
-    if (s.experiment.day >= 14) {
+    if (s.experiment.day >= 7) {
       const out = startQuiz(s, 'post');
-      out[0].text = `第14天打卡完成，舒適度${text}，做後測驗證\n` + out[0].text;
+      out[0].text = `第7天打卡完成，舒適度${text}，做後測驗證\n` + out[0].text;
       return out;
     }
     s.experiment.day++; s.experiment.simulatedDays++;
     s.state = 'checkin';
-    return msg(`打卡完成，舒適度${text}，下一天是第${s.experiment.day}天，${phaseForDay(s.experiment.day)}\n真實實驗一天打卡一次，示範或課堂試玩可以接著打卡，系統會標明模擬推進${s.experiment.simulatedDays}天，不是真的過了這麼多天\n第${s.experiment.day}天挑戰${s.commitment}，有做到嗎`,
-      ['有做到', '沒做到', '今天休息', '14天實驗']);
+    return msg(`打卡完成，舒適度${text}，下一天是第${s.experiment.day}天，${phaseForDay(s.experiment.day)}\n真實挑戰一天打卡一次，示範或課堂試玩可以接著打卡，系統會標明模擬推進${s.experiment.simulatedDays}天，不是真的過了這麼多天\n第${s.experiment.day}天挑戰${s.commitment}，有做到嗎`,
+      ['有做到', '沒做到', '今天休息', '7天挑戰']);
   }
   if (s.state === 'verify_offer') {
     if (text === '再記錄一次驗證') { s.verifyEntries = []; return startRecord(s, true); }
-    if (text === '完成實驗') return finishExperiment(s);
-    return msg('再記錄一次驗證，或完成實驗', ['再記錄一次驗證', '完成實驗']);
+    if (text === '完成挑戰' || text === '完成實驗') return finishExperiment(s); // 舊指令相容
+    return msg('再記錄一次驗證，或完成挑戰', ['再記錄一次驗證', '完成挑戰']);
   }
   if (s.state === 'replay') {
     if (!REPLAY.includes(text)) return msg('你想再玩一次嗎，點按鈕就好', REPLAY);

@@ -78,11 +78,11 @@ const server = http.createServer((req, res) => {
           if (!isGroup || inPhotoStep) await reply(event.replyToken, handlePhoto(s));
         } else if (event.type === 'message' && event.message.type === 'text') {
           const text = event.message.text.trim();
-          const commands = ['開始解謎', '記錄電器', '我的線索', '能源帳本', '14天實驗', '每日打卡', 'AI教練', '使用說明', '說明',
+          const commands = ['開始解謎', '記錄電器', '我的線索', '能源帳本', '7天挑戰', '14天實驗', '每日打卡', 'AI教練', '使用說明', '說明',
             '重新開始', '繼續解謎', '目前進度', '紙本代輸入', '代輸入模式', '結束代輸入', 'LINE模式',
             '建立場次', '教師建立場次', '教師接手', '人工接手', '結束接手', '搜查現場', '搜查', '電器圖鑑',
             '說出暗示句', '情境試算', '省電試算', '選下一個案件', '下一個案件', '案件一', '案件二', '案件三',
-            '案件一宿舍電費暴增', '案件二待機電力', '案件三冷氣效率', '加入14天實驗', '模擬下一天'];
+            '案件一宿舍電費暴增', '案件二待機電力', '案件三冷氣效率', '加入7天挑戰', '加入14天實驗', '完成挑戰', '完成實驗', '模擬下一天'];
           const inFlow = s.state !== 'idle' && s.state !== 'done';
           const mentioned = !!(event.message.mention && event.message.mention.mentionees && event.message.mention.mentionees.some(m => m.isSelf));
           const isGroup = event.source && (event.source.type === 'group' || event.source.type === 'room');

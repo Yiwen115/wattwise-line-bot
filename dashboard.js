@@ -1,6 +1,6 @@
 'use strict';
 // 教師儀表板資料接口，純函式，輸入 sessions Map 或陣列，輸出彙總 JSON 與 CSV
-// 度數分實測與估算，碳排沒係數來源不換算，14天實驗含前後測與打卡完成率
+// 度數分實測與估算，碳排沒係數來源不換算，7天挑戰含前後測與打卡完成率
 const { pendingTask } = require('./game');
 const { summarizeLedger } = require('./energy');
 const { buildTwin, verifyEffect } = require('./upgrade');
@@ -105,7 +105,7 @@ function toCSV(sessions, classCode) {
   const { rows } = buildDashboard(sessions, classCode);
   const header = ['場次加入碼', '組別', '角色', '模式', '狀態', '未完成任務', '案件', '預測真兇', '預測理由', '帳本真兇', '猜中',
     '電器筆數', '一天估算度數', '一個月估算度數', '待機一天度數', '待機佔比', '實測筆數', '估算筆數',
-    '驗證一天度數', '估算省下度數', '多重原因', '證據不足', '承諾挑戰', '實驗開始日期', '實驗天數', '打卡次數', '做到次數', '做到率',
+    '驗證一天度數', '估算省下度數', '多重原因', '證據不足', '承諾挑戰', '挑戰開始日期', '挑戰天數', '打卡次數', '做到次數', '做到率',
     '前測分數', '後測分數', '進步分數', '模擬推進天數', '舒適度', '第二次意願', '結局', '失敗原因', '是否完成', '數位孿生類型', '孿生信心', '情境推理題數', '情境推理分數', '選定策略', '驗證結論', '證據等級', '電表記錄次數'];
   const lines = rows.map(r => [
     r.classCode, r.group, r.role, r.mode, r.state, r.pendingTask, r.caseId, r.prediction, r.predictionReason, r.culprit,

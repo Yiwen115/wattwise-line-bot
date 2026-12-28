@@ -1,5 +1,5 @@
 {
-  "description": "WATTWISE AI節電偵探 LINE機器人，個人能源數位孿生、情境推理、策略引擎、成效驗證、14天實驗",
+  "description": "WATTWISE AI節電偵探 LINE機器人，個人能源數位孿生、情境推理、策略引擎、成效驗證、7天挑戰",
   "engines": {
     "node": ">=18"
   },
