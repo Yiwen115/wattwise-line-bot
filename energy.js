@@ -155,19 +155,22 @@ function coachFor(entries, habitCounts = {}) {
   };
 }
 
-// 7天挑戰計畫，第1天前測與基準，第2到6天行動打卡，第7天後測驗證
+// 7天挑戰計畫，七個連續案件，一天一案，破案後選現實行動，隔天驗證
+const CAMPAIGN_PHASES = [
+  { days: 'Day1', name: '消失的電費', task: '先押注嫌疑犯，用調查點搜證，正式指認後選現實行動' },
+  { days: 'Day2', name: '凌晨的異常電流', task: '追查夜間耗電來源，驗證前一天行動' },
+  { days: 'Day3', name: '誰偷開了冷氣', task: '查使用時間與舒適度衝突，驗證前一天行動' },
+  { days: 'Day4', name: '熱水器的秘密', task: '分清保溫與加熱的耗電差異，驗證前一天行動' },
+  { days: 'Day5', name: '待機怪獸繁殖', task: '盤點隱性待機耗電，驗證前一天行動' },
+  { days: 'Day6', name: '室友證詞不一致', task: '多設備多線索交叉推理，驗證前一天行動' },
+  { days: 'Day7', name: '最終能源審判', task: '綜合前六天證據指認最大來源，提出宿舍能源改善方案並做後測' },
+];
 function experimentPlan(startDate) {
-  const phases = [
-    { days: '第1天', name: '前測與基準記錄', task: '做節電知識與情境決策前測，照平常生活記錄電器使用時數，選一個承諾挑戰' },
-    { days: '第2到6天', name: '行動挑戰', task: '每天執行承諾挑戰並打卡，記錄舒適度，不要為了省電犧牲安全與健康' },
-    { days: '第7天', name: '後測驗證', task: '做後測，再記錄一次電器，比較估算度數與行為改變' },
-  ];
-  return { startDate: startDate || null, totalDays: 7, phases };
+  return { startDate: startDate || null, totalDays: 7, phases: CAMPAIGN_PHASES };
 }
 function phaseForDay(day) {
-  if (day <= 1) return '前測與基準記錄';
-  if (day <= 6) return '行動挑戰';
-  return '後測驗證';
+  const phase = CAMPAIGN_PHASES[Math.max(1, Math.min(7, Number(day) || 1)) - 1];
+  return phase.name;
 }
 
 module.exports = { APPLIANCES, APPLIANCE_NAMES, HABIT_CHALLENGES, normalizeAppliance, calcEntry, summarizeLedger, carbonFromKwh, savingsScenario, coachFor, experimentPlan, phaseForDay, round };

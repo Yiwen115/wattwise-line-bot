@@ -1,5 +1,5 @@
 'use strict';
-// WATTWISE AI節電偵探 LINE webhook，零相依套件，Node 18 以上，Render 免費方案可用
+// WATTWISE《電費失竊案：宿舍能源偵探》LINE webhook，零相依套件，Node 18 以上，Render 免費方案可用
 // 狀態存在記憶體，服務重啟會清空，這是原型限制，不是永久資料庫
 const http = require('http');
 const crypto = require('crypto');
@@ -41,7 +41,7 @@ const server = http.createServer((req, res) => {
   const url = new URL(req.url, 'http://localhost');
   if (req.method === 'GET' && (url.pathname === '/' || url.pathname === '/health')) {
     res.writeHead(200, { 'Content-Type': 'application/json' });
-    return res.end(JSON.stringify({ ok: true, service: 'wattwise-line-bot', version: 'v1' }));
+    return res.end(JSON.stringify({ ok: true, service: 'wattwise-line-bot', version: 'v2' }));
   }
   if (req.method === 'GET' && url.pathname.startsWith('/api/teacher/')) {
     if (!TEACHER_TOKEN) { res.writeHead(503, { 'Content-Type': 'application/json' }); return res.end(JSON.stringify({ error: 'TEACHER_TOKEN not configured' })); }
@@ -78,15 +78,19 @@ const server = http.createServer((req, res) => {
           if (!isGroup || inPhotoStep) await reply(event.replyToken, handlePhoto(s));
         } else if (event.type === 'message' && event.message.type === 'text') {
           const text = event.message.text.trim();
-          const commands = ['開始解謎', '記錄電器', '我的線索', '能源帳本', '7天挑戰', '14天實驗', '每日打卡', 'AI教練', '使用說明', '說明',
+          const commands = ['開始解謎', '記錄電器', '我的線索', '證物袋', '能源帳本', '7天挑戰', '14天實驗', '每日打卡', 'AI教練', 'AI偵探搭檔', '偵探搭檔', '問搭檔', '使用說明', '說明',
+            '查銘牌', '查使用紀錄', '查電表', '問室友證詞', '找隱藏線索', '正式指認', '指認', '改押注', '隔天補充證據', '補充證據', '追查真兇', '隔天驗證', '驗證行動',
+            '推理紀錄', '案件列表', '七日案件', '我的數位孿生', '數位孿生', '情境推理', '策略引擎', '成效驗證', '記錄電表',
+            '選保守方案', '選積極方案', '選舒適方案',
             '重新開始', '繼續解謎', '目前進度', '紙本代輸入', '代輸入模式', '結束代輸入', 'LINE模式',
             '建立場次', '教師建立場次', '教師接手', '人工接手', '結束接手', '搜查現場', '搜查', '電器圖鑑',
             '說出暗示句', '情境試算', '省電試算', '選下一個案件', '下一個案件', '案件一', '案件二', '案件三',
-            '案件一宿舍電費暴增', '案件二待機電力', '案件三冷氣效率', '加入7天挑戰', '加入14天實驗', '完成挑戰', '完成實驗', '模擬下一天'];
+            'Day1', 'Day2', 'Day3', 'Day4', 'Day5', 'Day6', 'Day7',
+            '加入7天挑戰', '加入14天實驗', '模擬下一天'];
           const inFlow = s.state !== 'idle' && s.state !== 'done';
           const mentioned = !!(event.message.mention && event.message.mention.mentionees && event.message.mention.mentionees.some(m => m.isSelf));
           const isGroup = event.source && (event.source.type === 'group' || event.source.type === 'room');
-          if (isGroup && !commands.includes(text) && !/^(加入場次|失敗原因|未改善原因)/.test(text) && !inFlow && !mentioned) continue;
+          if (isGroup && !commands.includes(text) && !/^(加入場次|失敗原因|未改善原因|改押注|記錄電表|實測)/.test(text) && !inFlow && !mentioned) continue;
           const clean = text.replace(/^@\S+\s*/, '');
           await reply(event.replyToken, handle(s, clean));
         }

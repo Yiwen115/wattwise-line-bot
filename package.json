@@ -1,5 +1,5 @@
 {
-  "description": "WATTWISE AI節電偵探 LINE機器人，個人能源數位孿生、情境推理、策略引擎、成效驗證、7天挑戰",
+  "description": "WATTWISE《電費失竊案：宿舍能源偵探》LINE機器人，先押注、5點搜證、AI偵探搭檔追問、正式指認、七日連續案件、現實行動隔天驗證",
   "engines": {
     "node": ">=18"
   },
@@ -10,5 +10,5 @@
     "start": "node server.js",
     "test": "node test/game.test.js && node test/upgrade.test.js"
   },
-  "version": "2.0.0"
+  "version": "3.0.0"
 }
