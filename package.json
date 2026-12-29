@@ -1,5 +1,5 @@
 {
-  "description": "WATTWISE《電費失竊案：宿舍能源偵探》LINE機器人，先押注、5點搜證、AI偵探搭檔追問、正式指認、七日連續案件、現實行動隔天驗證",
+  "description": "WATTWISE電費失竊案LINE快打版，每則60字內，押注搜證全按鈕指認，七日案件",
   "engines": {
     "node": ">=18"
   },
@@ -10,5 +10,5 @@
     "start": "node server.js",
     "test": "node test/game.test.js && node test/upgrade.test.js"
   },
-  "version": "3.0.0"
+  "version": "4.0.0"
 }
