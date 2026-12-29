@@ -155,21 +155,17 @@ function coachFor(entries, habitCounts = {}) {
   };
 }
 
-// 7天挑戰計畫，七個連續案件，一天一案，破案後選現實行動，隔天驗證
+// 單次完整破案制計畫，三幕10至15分鐘一次完成，現實行動與回報皆自願
 const CAMPAIGN_PHASES = [
-  { days: 'Day1', name: '消失的電費', task: '先押注嫌疑犯，用調查點搜證，正式指認後選現實行動' },
-  { days: 'Day2', name: '凌晨的異常電流', task: '追查夜間耗電來源，驗證前一天行動' },
-  { days: 'Day3', name: '誰偷開了冷氣', task: '查使用時間與舒適度衝突，驗證前一天行動' },
-  { days: 'Day4', name: '熱水器的秘密', task: '分清保溫與加熱的耗電差異，驗證前一天行動' },
-  { days: 'Day5', name: '待機怪獸繁殖', task: '盤點隱性待機耗電，驗證前一天行動' },
-  { days: 'Day6', name: '室友證詞不一致', task: '多設備多線索交叉推理，驗證前一天行動' },
-  { days: 'Day7', name: '最終能源審判', task: '綜合前六天證據指認最大來源，提出宿舍能源改善方案並做後測' },
+  { days: '第一幕', name: '電費失竊案', task: '押注、5點搜證、AI矛盾推理、正式指認' },
+  { days: '第二幕', name: '真兇的反擊', task: '新證據與事件卡交叉驗證，再確認判斷' },
+  { days: '第三幕', name: '能源最終審判', task: '選改善策略，自動計算模擬估算並完成分析' },
 ];
 function experimentPlan(startDate) {
-  return { startDate: startDate || null, totalDays: 7, phases: CAMPAIGN_PHASES };
+  return { startDate: startDate || null, totalDays: 1, totalMinutes: '10至15', phases: CAMPAIGN_PHASES };
 }
 function phaseForDay(day) {
-  const phase = CAMPAIGN_PHASES[Math.max(1, Math.min(7, Number(day) || 1)) - 1];
+  const phase = CAMPAIGN_PHASES[Math.max(1, Math.min(3, Number(day) || 1)) - 1];
   return phase.name;
 }
 

@@ -1,5 +1,6 @@
 'use strict';
-// 《電費失竊案：宿舍能源偵探》案件資料
+// 《電費失竊案：宿舍能源偵探》單次完整破案制案件資料
+// 三幕一次完成，原七案素材拆成線索、事件卡與隱藏劇情，不要求隔天登入通關
 // 證據、嫌疑對象數據與真兇都由這份遊戲資料控制，AI偵探搭檔只依已揭露證據追問，不自行編造證據
 // 耗電量一律用 kWh = W × h ÷ 1000 計算，案件數字是遊戲情境數據，不是參與者實測
 
@@ -137,6 +138,23 @@ const CAMPAIGN_CASES = [
   },
 ];
 
+
+// 單次完整破案制三幕，目標10至15分鐘一次完成
+const ACTS = [
+  { act: 1, name: '電費失竊案', task: '押注、5點搜證、AI矛盾推理、正式指認' },
+  { act: 2, name: '真兇的反擊', task: '新證據挑戰判斷，交叉驗證後再確認' },
+  { act: 3, name: '能源最終審判', task: '選改善策略，自動計算並完成能源分析' },
+];
+// 原Day2至Day7素材拆成的事件卡，第二幕交叉驗證用
+const EVENT_CARDS = [
+  { id: 'midnight', label: '查凌晨紀錄', text: '凌晨3點電表還轉，待機沒睡', source: '凌晨的異常電流' },
+  { id: 'standby_lights', label: '看小紅燈', text: '小紅燈十幾顆，待機在偷吃', source: '待機怪獸繁殖' },
+  { id: 'testimony_clash', label: '對室友證詞', text: '證詞對不上，紀錄說了算', source: '室友證詞不一致' },
+  { id: 'comfort_clash', label: '問怕熱室友', text: '室友怕熱，方案不能太硬', source: '誰偷開了冷氣' },
+  { id: 'heating_secret', label: '查加熱燈', text: '沒人洗澡，加熱燈一直亮', source: '熱水器的秘密' },
+];
+const DECISION_FACTORS = [0.5, 0.7, 1];
+
 function suspectKwh(caseData, suspect) {
   const d = caseData.suspects[suspect];
   if (!d) return null;
@@ -157,4 +175,4 @@ function evidenceText(caseData, searchId) {
 }
 function caseByDay(day) { return CAMPAIGN_CASES.find(c => c.day === Number(day)) || null; }
 
-module.exports = { SUSPECTS, SUSPECT_APPLIANCE, SEARCH_TYPES, SEARCH_LABEL, SEARCH_COST, ACTIONS, CAMPAIGN_CASES, suspectKwh, ranking, evidenceText, caseByDay };
+module.exports = { SUSPECTS, SUSPECT_APPLIANCE, SEARCH_TYPES, SEARCH_LABEL, SEARCH_COST, ACTIONS, CAMPAIGN_CASES, ACTS, EVENT_CARDS, DECISION_FACTORS, suspectKwh, ranking, evidenceText, caseByDay };

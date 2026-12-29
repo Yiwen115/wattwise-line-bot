@@ -1,5 +1,5 @@
 {
-  "description": "WATTWISE電費失竊案LINE快打版，每則60字內，押注搜證全按鈕指認，七日案件",
+  "description": "WATTWISE電費失竊案LINE單次完整破案制，三幕10至15分鐘，每則60字內全按鈕",
   "engines": {
     "node": ">=18"
   },
@@ -10,5 +10,5 @@
     "start": "node server.js",
     "test": "node test/game.test.js && node test/upgrade.test.js"
   },
-  "version": "4.0.0"
+  "version": "5.0.0"
 }

@@ -1,10 +1,10 @@
 'use strict';
-// WATTWISE《電費失竊案》快打版，每則回覆硬上限60字、最多3行，msg()統一截斷
-// 開始直接進案件，押注→5點搜證→全按鈕指認，計算系統自動秀，理由按鈕選
+// WATTWISE《電費失竊案》單次完整破案制，10至15分鐘三幕一次完成，不要求隔天登入通關
+// 每則回覆硬上限60字、最多3行，全按鈕，開始直接進案件，計算系統自動秀
 // 證據與真兇由cases.js控制，AI搭檔規則版，kWh=W×h÷1000，照片不保存不辨識
 const { APPLIANCES, APPLIANCE_NAMES, normalizeAppliance, calcEntry, summarizeLedger, coachFor, savingsScenario } = require('./energy');
 const { buildTwin, SCENARIOS, evaluateScenario, strategyEngine, verifyEffect } = require('./upgrade');
-const { SUSPECTS, SEARCH_TYPES, SEARCH_LABEL, SEARCH_COST, ACTIONS, CAMPAIGN_CASES, suspectKwh, ranking, evidenceText, caseByDay } = require('./cases');
+const { SUSPECTS, SEARCH_TYPES, SEARCH_LABEL, SEARCH_COST, ACTIONS, CAMPAIGN_CASES, ACTS, EVENT_CARDS, DECISION_FACTORS, suspectKwh, ranking, evidenceText, caseByDay } = require('./cases');
 
 const ROLES = {
   '宿舍長': { clue: '你知道宿舍電費是大家一起分，沒人覺得是自己用的', secret: '秘密任務，只能暗示不能直說，你懷疑有人整晚開冷氣又開窗', hint: '我只說一句，晚上走廊的門縫一直吹出冷風' },
@@ -39,7 +39,7 @@ function newSession() {
     verifySummary: null, verifying: false, verifyEntries: [],
     scenario: null, scenarioResults: [], selectedStrategy: null, meterReadings: [],
     campaign: null, caseRun: null, reasoningLog: [], joinChallenge: false, pendingFinal: false,
-    returnState: null, pendingCheckin: null,
+    returnState: null, pendingCheckin: null, act: 0, eventCards: [], decision: null, voluntaryAction: null, followup: null, gameCompleted: false,
   };
 }
 function qr(items) { return items.map(t => ({ type: 'action', action: { type: 'message', label: String(t).slice(0, 20), text: String(t) } })); }
@@ -60,36 +60,36 @@ function touch(s, action) {
 function fmt(n, d = 2) { return n == null ? '未算' : Number(n).toFixed(d); }
 function today() { return new Date().toISOString().slice(0, 10); }
 function logReasoning(s, text) {
-  s.reasoningLog.push({ at: new Date().toISOString(), day: s.caseRun ? s.caseRun.day : null, text });
+  s.reasoningLog.push({ at: new Date().toISOString(), day: s.act || null, text });
 }
-function currentCase(s) { return s.caseRun ? caseByDay(s.caseRun.day) : null; }
+function currentCase(s) { return s.caseRun ? caseByDay(1) : null; }
 
 function help() {
-  return '電費暴增，抓兇手！\n押注→搜證→指認→明天驗證\nAI搭檔是規則版';
+  return '一次破案，約10分鐘\n三幕抓兇手、選策略\nAI搭檔是規則版';
 }
 function pendingTask(s) {
   if (s.manualTakeover) return '教師接手中，等結束接手';
-  const c = currentCase(s);
   switch (s.state) {
     case 'idle': return '還沒開始，點開始解謎';
-    case 'bet': return `Day${c.day}先押注嫌疑犯`;
-    case 'investigate': return `Day${c.day}搜證，剩${s.caseRun.points}點`;
+    case 'bet': return '第一幕，先押注嫌疑犯';
+    case 'investigate': return `${s.act === 2 ? '第二幕反擊' : '第一幕'}搜證，剩${s.caseRun.points}點`;
     case 'revise_bet': return '改押注嫌疑犯';
     case 'accuse_suspect': return '正式指認，選兇手';
     case 'accuse_evidence': return '正式指認，選支持證據';
-    case 'accuse_calc': return '選理由';
     case 'accuse_reason': return '選理由';
-    case 'escaped': return '真兇暫時逃脫，等隔天補充證據';
-    case 'choose_action': return '選現實行動';
-    case 'action_pending': return '行動執行中，等隔天驗證';
-    case 'verify_action': return '隔天驗證，行動有沒有做到';
-    case 'verify_comfort': return '隔天驗證，回答舒適度';
-    case 'verify_hours': return '隔天驗證，記錄實際使用時數';
+    case 'act2_event': return '第二幕，選事件卡交叉驗證';
+    case 'act2_confirm': return '第二幕，再確認真兇';
+    case 'decision': return '第三幕，選改善策略';
+    case 'voluntary': return '已通關，要試現實行動嗎';
+    case 'choose_action': return '選自願現實行動';
+    case 'followup_done': return '自願回報，有做到嗎';
+    case 'verify_comfort': return '自願回報，回答舒適度';
+    case 'verify_hours': return '自願回報，選實際時數';
     case 'record': return '記錄電器中';
     case 'quiz': return `${s.quiz && s.quiz.kind === 'post' ? '後測' : '前測'}第${(s.quiz ? s.quiz.index : 0) + 1}題`;
     case 'replay': return '回答第二次意願';
     case 'scenario': return `情境推理第${s.scenario ? s.scenario.index + 1 : 1}/3題`;
-    case 'done': return '七日案件已結案，可以重新開始';
+    case 'done': return '已一次通關，可以重新開始';
     default: return s.state;
   }
 }
@@ -103,7 +103,7 @@ function evidenceBagText(s) {
   if (!c || !s.caseRun) return '證物袋是空的\n點開始解謎';
   const r = s.caseRun;
   const got = r.evidence.map(id => id === 'supplement' ? '補充證據' : SEARCH_LABEL[id]).join('、') || '還沒搜證';
-  return `證物袋 Day${c.day}\n押注${r.bet || '未押'}，剩${r.points}點\n${got}`;
+  return `證物袋 第${s.act || 1}幕\n押注${r.bet || '未押'}，剩${r.points}點\n${got}`;
 }
 function cluesText(s) { return evidenceBagText(s); }
 function reasoningText(s) {
@@ -112,11 +112,8 @@ function reasoningText(s) {
   return `推理紀錄\n${last}`;
 }
 function campaignText(s) {
-  const marks = CAMPAIGN_CASES.map(c => {
-    const r = s.campaign && s.campaign.results.find(x => x.day === c.day);
-    return `D${c.day}${r ? (r.solved ? '✓' : '✗') : (s.caseRun && s.caseRun.day === c.day && s.state !== 'done' ? '…' : '·')}`;
-  }).join(' ');
-  return `7天案件\n${marks}${s.ending ? '\n' + s.ending : ''}`;
+  const marks = ACTS.map(a => `${a.act}${s.act > a.act || s.gameCompleted ? '✓' : s.act === a.act ? '…' : '·'}`).join(' ');
+  return `三幕一次破案\n${marks}${s.ending ? '\n' + s.ending : ''}`;
 }
 function coachText(s) {
   const coach = coachFor(s.entries, s.habitCounts);
@@ -124,7 +121,7 @@ function coachText(s) {
   return `AI教練（規則版）\n${coach.advice[0] || '先記錄電器'}`;
 }
 function experimentText(s) {
-  if (!s.campaign) return '7天挑戰\n點開始解謎';
+  if (!s.campaign) return '一次破案，約10分鐘\n點開始解謎';
   return `${campaignText(s)}\n${pendingTask(s)}`;
 }
 function twinText(s) {
@@ -175,25 +172,27 @@ function parseSuspect(text) {
   return SUSPECTS.find(x => t.includes(x)) || null;
 }
 
-// ---------- 七日案件流程 ----------
+// ---------- 單次完整破案制三幕流程 ----------
 function ensureCampaign(s) {
   if (!s.campaign) s.campaign = { results: [], escapes: 0, startedAt: new Date().toISOString() };
   return s.campaign;
 }
-function startCaseDay(s, day) {
-  const c = caseByDay(day);
+function startSingleCase(s) {
+  const c = caseByDay(1);
   ensureCampaign(s);
+  s.act = 1; s.eventCards = []; s.decision = null; s.voluntaryAction = null; s.followup = null; s.gameCompleted = false; s.ending = null;
   s.caseId = c.id; s.culprit = null; s.tiedTop = []; s.cannotJudge = false;
   s.caseRun = {
-    day: c.day, bet: null, initialBet: null, betReason: null, points: INVESTIGATION_POINTS,
+    day: 1, act: 1, bet: null, initialBet: null, betReason: null, points: INVESTIGATION_POINTS,
     evidence: [], aiQuestions: [], revisions: [], accusation: null,
     verdict: null, score: null, escaped: false, supplementUsed: false, attempts: 0,
-    action: null, verification: null,
+    action: null, verification: null, firstVerdict: null,
   };
-  s.state = 'bet'; touch(s, 'start_case');
-  logReasoning(s, `接下Day${c.day} ${c.name}`);
-  return msg(`Day${c.day} ${c.name}\n${c.story}\n先押注👇`, SUSPECTS);
+  s.state = 'bet'; touch(s, 'start_single_case');
+  logReasoning(s, '第一幕電費失竊案');
+  return msg(`第一幕 電費失竊案\n${c.story}\n約10分鐘，先押注👇`, SUSPECTS);
 }
+function startCaseDay(s) { return startSingleCase(s); }
 function investigateButtons(s) {
   const r = s.caseRun;
   const searches = SEARCH_TYPES.filter(x => !r.evidence.includes(x.id)).map(x => x.label);
@@ -204,13 +203,13 @@ function investigatePrompt(s, head) {
   const tail = `剩${r.points}點，查哪裡？`;
   return msg(head ? `${head}\n${tail}` : tail, investigateButtons(s));
 }
-// AI偵探搭檔，可解釋規則版，只用已揭露證據與案件資料裡的數據追問，不編造新證據
 function aiPartnerQuestion(s) {
   const c = currentCase(s); const r = s.caseRun;
   if (!c || !r) return '先開始解謎';
   const has = id => r.evidence.includes(id);
   let q;
-  if (r.evidence.length < 2) q = '先查2項，我再追問';
+  if (s.act === 2 && r.firstVerdict === 'solved') q = '新證據來了，待機也怪，交叉看';
+  else if (r.evidence.length < 2) q = '先查2項，我再追問';
   else if (has('nameplate') && !has('usage')) q = '瓦數大≠最耗電，查開幾小時';
   else if (has('usage') && !has('nameplate')) q = '有時數了，瓦數呢？查銘牌';
   else if (has('nameplate') && has('usage')) {
@@ -240,7 +239,6 @@ function doSearch(s, searchId) {
   const cost = SEARCH_COST[searchId] || 1;
   if (r.evidence.includes(searchId)) return investigatePrompt(s, '查過了，不扣點');
   if (r.points < cost) return msg('調查點不夠\n指認吧', ['AI偵探搭檔', '正式指認', '我的線索']);
-  const beforeTop = revealedRanking(s);
   r.points -= cost; s.searches++;
   r.evidence.push(searchId); touch(s, 'search_' + searchId);
   logReasoning(s, `${SEARCH_LABEL[searchId]}，${evidenceText(c, searchId)}`);
@@ -275,7 +273,23 @@ function scoreAccusation(s) {
   else if (acc.reason === '證詞有矛盾' && acc.evidence.includes('testimony')) reasonScore = 15;
   else if (acc.reason === '待機累積最多' && acc.suspect === '待機怪獸') reasonScore = 15;
   else if (acc.reason && acc.reason.length >= 4) reasonScore = 5;
-  return { total: collectedScore + evidenceScore + calcScore + reasonScore, collectedScore, evidenceScore, calcScore, reasonScore, supportingPicked };
+  const attemptPenalty = s.act === 2 && r.firstVerdict === 'escaped' ? 15 : 0;
+  return { total: Math.max(0, collectedScore + evidenceScore + calcScore + reasonScore - attemptPenalty), collectedScore, evidenceScore, calcScore, reasonScore, supportingPicked };
+}
+function startAct2Counterattack(s, solvedFirst) {
+  const c = currentCase(s); const r = s.caseRun;
+  s.act = 2; r.act = 2; r.firstVerdict = solvedFirst ? 'solved' : 'escaped';
+  logReasoning(s, '第二幕真兇的反擊');
+  if (solvedFirst) {
+    s.state = 'act2_event';
+    return msg(`抓到了！但真兇反擊😱\n新證據：待機整晚沒睡\n選事件卡交叉看👇`, EVENT_CARDS.map(x => x.label));
+  }
+  r.escaped = true; s.campaign.escapes++;
+  r.supplementUsed = true; r.points += 2;
+  if (!r.evidence.includes('supplement')) r.evidence.push('supplement');
+  touch(s, 'culprit_counterattack');
+  s.state = 'investigate';
+  return investigatePrompt(s, `抓錯了！真兇反擊😱\n${c.supplement}`);
 }
 function judgeAccusation(s) {
   const c = currentCase(s); const r = s.caseRun; const acc = r.accusation;
@@ -284,75 +298,80 @@ function judgeAccusation(s) {
   r.score = score.total;
   const correct = acc.suspect === c.culprit;
   logReasoning(s, `正式指認${acc.suspect}，證據${acc.evidence.map(id => id === 'supplement' ? '補充證據' : SEARCH_LABEL[id]).join('和')}，計算${acc.calc.text}，理由${acc.reason}，推理${score.total}分`);
-  if (correct && score.total >= 50) {
-    r.verdict = 'solved'; s.culprit = c.culprit; s.tiedTop = [c.culprit]; s.prediction = r.bet;
-    touch(s, 'case_solved');
-    const rank = ranking(c);
-    s.state = 'choose_action';
-    return msg(`抓到了！${c.culprit}${suspectKwh(c, c.culprit)}度最高\n推理${score.total}分，選明天行動👇`, ACTIONS[c.culprit]);
-  }
-  if (!r.supplementUsed) {
-    r.verdict = correct ? 'insufficient_evidence' : 'escaped';
-    r.escaped = true; s.campaign.escapes++; touch(s, 'culprit_escaped');
-    s.state = 'escaped';
-    return msg(correct ? '方向對，證據不夠\n真兇逃了，明天補證據' : '抓錯了！真兇逃了😱\n明天補證據再追',
-      ['隔天補充證據', '推理紀錄']);
-  }
-  // 第二次仍未破案，揭曉真兇，留下未破案紀錄，仍要選行動學習
-  r.verdict = 'unsolved'; s.culprit = c.culprit; s.tiedTop = [c.culprit]; s.cannotJudge = true;
-  touch(s, 'case_unsolved');
-  const rank = ranking(c);
-  s.state = 'choose_action';
-  return msg(`又逃了…真兇是${c.culprit}\n選明天行動👇`, ACTIONS[c.culprit]);
-}
-function completeCase(s) {
-  const c = currentCase(s); const r = s.caseRun;
-  const result = {
-    day: c.day, caseId: c.id, name: c.name, bet: r.initialBet || r.bet, finalBet: r.bet, accused: r.accusation ? r.accusation.suspect : null,
-    culprit: c.culprit, solved: r.verdict === 'solved', score: r.score || 0,
-    evidenceCount: r.evidence.length, attempts: r.attempts, action: r.action, verification: r.verification,
-  };
-  s.campaign.results = s.campaign.results.filter(x => x.day !== c.day);
-  s.campaign.results.push(result);
-  if (!s.completedCases.includes(c.id)) s.completedCases.push(c.id);
-  logReasoning(s, `Day${c.day}結案，${result.solved ? '破案' : '未破案'}，行動${r.action}，隔天驗證${r.verification ? (r.verification.done ? '有做到' : '沒做到') + '，舒適度' + r.verification.comfort + '，估算' + r.verification.afterKwh + '度' : '未驗證'}`);
-  const v = r.verification;
-  const caseEnding = result.solved ? '破案✓' : '未破案';
-  if (c.day >= 7) {
-    if (s.experiment && s.experiment.postScore == null) {
-      s.pendingFinal = true;
-      const out = startQuiz(s, 'post');
-      out[0].text = shortText(`Day7結案，${caseEnding}\n` + out[0].text);
-      return out;
+  if (s.act === 1) {
+    if (correct && score.total >= 50) {
+      r.verdict = 'solved'; s.culprit = c.culprit; s.tiedTop = [c.culprit]; s.prediction = r.bet;
+      touch(s, 'act1_solved');
+      return startAct2Counterattack(s, true);
     }
-    s.state = 'replay';
-    return msg(`${finalEndingText(s)}\n再玩一次嗎？`, REPLAY);
+    r.verdict = correct ? 'insufficient_evidence' : 'escaped';
+    touch(s, 'act1_escaped');
+    return startAct2Counterattack(s, false);
   }
-  const next = caseByDay(c.day + 1);
-  const out = startCaseDay(s, c.day + 1);
-  out[0].text = shortText(`Day${c.day}${caseEnding} ${result.score}分\nDay${next.day} ${next.name}\n${next.story}`);
-  return out;
+  if (correct && score.total >= 50) {
+    r.verdict = 'solved'; s.culprit = c.culprit; s.tiedTop = [c.culprit];
+    touch(s, 'act2_solved');
+    return startAct3(s, `反擊失敗，抓到了！\n${c.culprit}${suspectKwh(c, c.culprit)}度最高`);
+  }
+  r.verdict = 'unsolved'; s.culprit = c.culprit; s.tiedTop = [c.culprit]; s.cannotJudge = true;
+  touch(s, 'act2_unsolved');
+  return startAct3(s, `又逃了…真兇是${c.culprit}\n${c.culprit}${suspectKwh(c, c.culprit)}度最高`);
+}
+function decisionOptions(s) {
+  const c = currentCase(s);
+  const base = suspectKwh(c, c.culprit);
+  const labels = [...ACTIONS[c.culprit].slice(0, 2), '維持原樣'];
+  return labels.map((label, i) => {
+    const factor = DECISION_FACTORS[i];
+    const afterKwh = Math.round(base * factor * 1000) / 1000;
+    return { label, factor, baseKwh: base, afterKwh, savedKwh: Math.round((base - afterKwh) * 1000) / 1000,
+      comfort: i === 0 ? '要配合時間' : i === 1 ? '影響小' : '最舒服' };
+  });
+}
+function startAct3(s, head) {
+  s.act = 3; s.caseRun.act = 3; s.state = 'decision';
+  logReasoning(s, '第三幕能源最終審判');
+  return msg(`${head}\n第三幕，選改善策略👇`, decisionOptions(s).map(x => x.label));
 }
 function finalEndingText(s) {
-  const results = s.campaign ? s.campaign.results : [];
-  const solved = results.filter(r => r.solved).length;
-  const avgScore = results.length ? Math.round(results.reduce((a, r) => a + r.score, 0) / results.length) : 0;
-  const verifications = results.map(r => r.verification).filter(Boolean);
-  const doneRate = verifications.length ? verifications.filter(v => v.done).length / verifications.length : 0;
-  const uncomfortable = verifications.some(v => v.comfort === '很不舒服');
+  const r = s.caseRun || {};
+  const solved = r.verdict === 'solved';
+  const score = r.score || 0;
   let ending;
-  if (solved >= 6 && avgScore >= 70 && doneRate >= 0.7 && !uncomfortable) ending = '完美結案，低耗能宿舍誕生';
-  else if (solved >= 5 && uncomfortable) ending = '舒適度警報，方案要調整';
-  else if (solved >= 4) ending = '真兇落網，方案成立';
-  else if (solved >= 2) ending = '抓到部分真兇';
-  else ending = '真兇多次逃脫';
+  if (solved && score >= 80) ending = '完美結案，能源偵探';
+  else if (solved) ending = '真兇落網，方案成立';
+  else ending = '真兇逃脫，學到教訓';
   s.ending = ending;
-  return `破案${solved}/7，推理${avgScore}分\n結局：${ending}`;
+  const d = s.decision;
+  return `${ending}，推理${score}分`;
 }
+function finishGame(s) {
+  const c = currentCase(s); const r = s.caseRun;
+  s.gameCompleted = true; s.completedAt = new Date().toISOString();
+  if (!s.completedCases.includes(c.id)) s.completedCases.push(c.id);
+  const result = {
+    day: 1, caseId: c.id, name: '電費失竊案', bet: r.initialBet || r.bet, finalBet: r.bet,
+    accused: r.accusation ? r.accusation.suspect : null, culprit: c.culprit,
+    solved: r.verdict === 'solved', score: r.score || 0, evidenceCount: r.evidence.length,
+    attempts: r.attempts, action: s.voluntaryAction, verification: s.followup, decision: s.decision,
+    eventCards: s.eventCards.slice(),
+  };
+  s.campaign.results = [result];
+  logReasoning(s, `一次通關，${result.solved ? '破案' : '未破案'}，策略${s.decision ? s.decision.label : '未選'}`);
+  if (s.experiment && s.experiment.postScore == null) {
+    s.pendingFinal = true;
+    const out = startQuiz(s, 'post');
+    out[0].text = shortText(`${finalEndingText(s)}\n` + out[0].text);
+    return out;
+  }
+  s.state = 'voluntary';
+  return msg(`${finalEndingText(s)}\n自願試現實行動嗎？`, ['願意試現實行動', '先不試']);
+}
+function completeCase(s) { return finishGame(s); }
 
 // ---------- 個人能源帳本記錄 ----------
 function startRecord(s, verifying = false) {
-  if (!verifying && ['bet', 'investigate', 'escaped', 'choose_action', 'action_pending'].includes(s.state)) s.returnState = s.state;
+  if (!verifying && ['bet', 'investigate', 'act2_event', 'decision', 'voluntary', 'choose_action'].includes(s.state)) s.returnState = s.state;
   s.state = 'record'; s.step = 'appliance'; s.draft = {}; s.verifying = verifying;
   return msg('記錄電器\n選一樣👇',
     ['冷氣', '電熱水器', '冰箱', '電腦主機', '遊戲主機', '電視', '除濕機', '路由器', '電鍋', '照明', '其他電器']);
@@ -394,7 +413,7 @@ function finishRecord(s) {
   if (back === 'investigate') { s.state = 'investigate'; return investigatePrompt(s, ledgerText(s).split('\n')[0]); }
   if (back) { s.state = back; return msg(ledgerText(s), ['繼續解謎']); }
   s.state = 'idle';
-  return msg(ledgerText(s), ['開始解謎', 'AI教練', '7天挑戰']);
+  return msg(ledgerText(s), ['開始解謎', 'AI教練', '開始解謎']);
 }
 function startQuiz(s, kind) {
   s.state = 'quiz'; s.quiz = { kind, index: 0, score: 0 };
@@ -444,28 +463,29 @@ function handle(s, raw, rng = Math.random) {
   }
   if (text === '紙本代輸入' || text === '代輸入模式') { s.mode = 'paper'; touch(s, 'paper_mode'); return msg('紙本代輸入中', ['開始解謎', '結束代輸入']); }
   if (text === '結束代輸入' || text === 'LINE模式') { s.mode = 'line'; return msg('LINE模式', ['繼續解謎']); }
-  if (['使用說明', '說明'].includes(text)) return msg(help(), ['開始解謎', '記錄電器', '能源帳本', '7天挑戰']);
+  if (['使用說明', '說明'].includes(text)) return msg(help(), ['開始解謎', '記錄電器', '能源帳本', '開始解謎']);
   if (text === '目前進度' || text === '繼續解謎') {
     const buttons = s.state === 'investigate' ? investigateButtons(s)
       : s.state === 'bet' ? SUSPECTS
-      : s.state === 'escaped' ? ['隔天補充證據', '推理紀錄']
-      : s.state === 'action_pending' ? ['隔天驗證', '推理紀錄']
-      : ['開始解謎', '我的線索', '能源帳本', '7天挑戰'];
+      : s.state === 'act2_event' ? EVENT_CARDS.map(x => x.label)
+      : s.state === 'decision' ? decisionOptions(s).map(x => x.label)
+      : s.state === 'voluntary' ? ['願意試現實行動', '先不試']
+      : ['開始解謎', '我的線索', '能源帳本', '開始解謎'];
     return msg(pendingTask(s), buttons);
   }
   if (['我的線索', '證物袋', '證據袋'].includes(text)) return msg(cluesText(s), s.state === 'investigate' ? investigateButtons(s) : ['開始解謎', '能源帳本', '推理紀錄']);
   if (text === '推理紀錄') return msg(reasoningText(s), ['繼續解謎', '我的線索', '案件列表']);
-  if (['案件列表', '七日案件', '7日案件'].includes(text)) return msg(campaignText(s), ['開始解謎', '7天挑戰', '推理紀錄']);
-  if (text === '能源帳本') return msg(ledgerText(s), ['記錄電器', 'AI教練', '7天挑戰']);
+  if (['案件列表', '七日案件', '7日案件'].includes(text)) return msg(campaignText(s), ['開始解謎', '推理紀錄']);
+  if (text === '能源帳本') return msg(ledgerText(s), ['記錄電器', 'AI教練', '開始解謎']);
   if (text === 'AI教練') return msg(coachText(s), s.challengeOptions || ['記錄電器', '開始解謎']);
   if (['AI偵探搭檔', '偵探搭檔', '問搭檔'].includes(text)) {
-    if (!s.caseRun || !['investigate', 'bet', 'escaped'].includes(s.state)) return msg('先開始解謎', ['開始解謎']);
+    if (!s.caseRun || !['investigate', 'bet', 'act2_event', 'act2_confirm'].includes(s.state)) return msg('先開始解謎', ['開始解謎']);
     return msg(aiPartnerQuestion(s), s.state === 'investigate' ? investigateButtons(s) : ['繼續解謎', '推理紀錄']);
   }
   if (['我的數位孿生', '能源數位孿生', '數位孿生', '個人能源數位孿生'].includes(text)) return msg(twinText(s), ['策略引擎', '情境推理', '能源帳本']);
   if (['情境推理', '情境挑戰', '節能推理'].includes(text)) return startScenario(s);
   if (['策略引擎', '節能策略', 'AI策略'].includes(text)) return msg(strategyText(s), ['選保守方案', '選積極方案', '選舒適方案', 'AI教練']);
-  if (['成效驗證', '驗證成效', '驗證結果'].includes(text)) return msg(verifyText(s), ['記錄電表', '7天挑戰', '能源帳本']);
+  if (['成效驗證', '驗證成效', '驗證結果'].includes(text)) return msg(verifyText(s), ['記錄電表', '開始解謎', '能源帳本']);
   if (text === '記錄電表') return msg('打：記錄電表1234.5', ['成效驗證']);
   const meterMatch = text.match(/^記錄電表\s*(\d+(?:\.\d+)?)$/);
   if (meterMatch) {
@@ -491,7 +511,7 @@ function handle(s, raw, rng = Math.random) {
     if (!r.ready) return msg('先記錄電器', ['記錄電器']);
     const plan = r.plans.find(pl => pl.name.startsWith(planMatch[1]));
     s.selectedStrategy = plan; s.commitment = `${plan.name}，${plan.actions.join('和')}`; touch(s, 'select_strategy');
-    return msg(`選${plan.name}，估省${plan.savedDailyKwh}度/天`, ['7天挑戰', '成效驗證']);
+    return msg(`選${plan.name}，估省${plan.savedDailyKwh}度/天`, ['開始解謎', '成效驗證']);
   }
   if (text === '電器圖鑑') {
     const lines = APPLIANCE_NAMES.slice(0, 4).map(n => `${n}約${APPLIANCES[n].typicalW}W`).join('、');
@@ -512,42 +532,28 @@ function handle(s, raw, rng = Math.random) {
     const keep = { classCode: s.classCode, isTeacher: s.isTeacher, mode: s.mode, habitCounts: s.habitCounts, entries: s.entries, summary: s.summary, scenarioResults: s.scenarioResults, selectedStrategy: s.selectedStrategy, meterReadings: s.meterReadings };
     Object.assign(s, newSession(), keep);
     touch(s, 'restart');
-    return startCaseDay(s, 1);
+    return startSingleCase(s);
   }
-  if (['7天挑戰', '14天實驗', '加入7天挑戰', '加入14天實驗'].includes(text)) {
-    if (s.state === 'action_pending') return msg('明天回來驗證', ['隔天驗證']);
+  if (['7天挑戰', '14天實驗', '加入7天挑戰', '加入14天實驗', '一次破案'].includes(text)) {
     if (s.campaign && s.state !== 'idle' && s.state !== 'done') return msg(experimentText(s), ['繼續解謎']);
-    if (s.state === 'done') return msg(finalEndingText(s), ['重新開始']);
+    if (s.state === 'done') return msg(finalEndingText(s), ['重新開始', '回報行動']);
     s.joinChallenge = true; s.startedAt = s.startedAt || new Date().toISOString();
     if (!s.experiment) {
       s.experiment = { startDate: today(), day: 1, checkins: [], preScore: null, postScore: null, simulatedDays: 0 };
-      touch(s, 'join_experiment');
+      touch(s, 'join_single_case_test');
       return startQuiz(s, 'pre');
     }
-    return msg(experimentText(s), ['繼續解謎']);
+    return startSingleCase(s);
   }
   if (text === '開始解謎') {
     if (s.state !== 'idle' && s.state !== 'done' && s.caseRun) return msg(pendingTask(s), ['繼續解謎', '我的線索']);
     if (s.state === 'done') return msg(finalEndingText(s), ['重新開始']);
     s.startedAt = s.startedAt || new Date().toISOString();
-    return startCaseDay(s, 1);
+    return startSingleCase(s);
   }
-  // 直接跳到已解鎖案件，Day1 到 Day7 或舊案件按鈕
-  const dayMatch = text.match(/^(?:Day|DAY|第)\s*([1-7])(?:天|天案件)?$/) || text.match(/^案件([一二三])/) ;
-  const oldCaseDay = { '一': 1, '二': 2, '三': 3 };
-  if (dayMatch) {
-    const day = oldCaseDay[dayMatch[1]] || Number(dayMatch[1]);
-    const unlocked = (s.campaign ? s.campaign.results.length : 0) + 1;
-    if (day > unlocked && !(s.caseRun && s.caseRun.day === day)) {
-      return msg(`Day${day}未解鎖`, ['繼續解謎']);
-    }
-    if (s.caseRun && s.caseRun.day === day && s.state !== 'done') return msg(pendingTask(s), ['繼續解謎']);
-    return startCaseDay(s, day);
-  }
-  if (text === '選下一個案件' || text === '下一個案件') {
-    const nextDay = Math.min(7, (s.campaign ? s.campaign.results.length : 0) + 1);
-    if (!s.campaign) return msg('先開始解謎', ['開始解謎']);
-    return startCaseDay(s, nextDay);
+  if (/^(?:Day|DAY|第)\s*[1-7](?:天|天案件)?$/.test(text) || /^案件[一二三]/.test(text) || text === '選下一個案件' || text === '下一個案件') {
+    if (s.caseRun && s.state !== 'idle' && s.state !== 'done') return msg(pendingTask(s), ['繼續解謎']);
+    return startSingleCase(s);
   }
   // 押注
   if (s.state === 'bet') {
@@ -626,37 +632,68 @@ function handle(s, raw, rng = Math.random) {
     s.caseRun.accusation.reason = text.slice(0, 30);
     return judgeAccusation(s);
   }
-  if (s.state === 'escaped') {
-    if (['隔天補充證據', '補充證據', '追查真兇', '模擬下一天'].includes(text)) {
-      const c = currentCase(s); const r = s.caseRun;
-      r.supplementUsed = true; r.escaped = false; r.points += 2;
-      if (!r.evidence.includes('supplement')) r.evidence.push('supplement');
-      if (s.experiment) s.experiment.simulatedDays++;
-      touch(s, 'supplement_evidence');
-      logReasoning(s, `補充證據，${c.supplement}`);
-      s.state = 'investigate';
-      return investigatePrompt(s, c.supplement);
+  if (s.state === 'act2_event') {
+    const card = EVENT_CARDS.find(x => x.label === text);
+    if (!card) return msg('選事件卡交叉看👇', EVENT_CARDS.map(x => x.label));
+    if (!s.eventCards.includes(card.id)) s.eventCards.push(card.id);
+    logReasoning(s, `事件卡，${card.text}`);
+    touch(s, 'event_card_' + card.id);
+    if (s.eventCards.length < 2) return msg(`${card.text}\n再選一張👇`, EVENT_CARDS.filter(x => !s.eventCards.includes(x.id)).map(x => x.label));
+    s.state = 'act2_confirm';
+    return msg(`${card.text}\n新證據動搖你了嗎？\n再確認真兇👇`, SUSPECTS);
+  }
+  if (s.state === 'act2_confirm') {
+    const suspect = parseSuspect(text);
+    if (!suspect) return msg('再確認真兇👇', SUSPECTS);
+    const c = currentCase(s);
+    if (suspect === c.culprit) {
+      s.caseRun.verdict = 'solved'; touch(s, 'act2_confirmed');
+      return startAct3(s, `確認了，真兇${c.culprit}\n${c.culprit}${suspectKwh(c, c.culprit)}度最高`);
     }
-    return msg('真兇逃了', ['隔天補充證據']);
+    s.caseRun.score = Math.max(0, (s.caseRun.score || 0) - 10);
+    return msg(`搭檔：證據對不上\n${c.culprit}度數最高，再選👇`, SUSPECTS);
+  }
+  if (['隔天補充證據', '補充證據', '追查真兇', '模擬下一天'].includes(text)) {
+    if (s.state === 'investigate' && s.act === 2) return investigatePrompt(s, currentCase(s).supplement);
+    return msg('不用隔天，一次破案', ['繼續解謎']);
+  }
+  if (s.state === 'decision') {
+    const opt = decisionOptions(s).find(x => x.label === text);
+    if (!opt) return msg('選改善策略👇', decisionOptions(s).map(x => x.label));
+    s.decision = opt; s.selectedStrategy = { name: opt.label }; s.commitment = opt.label; s.causes = [opt.label];
+    touch(s, 'energy_decision');
+    logReasoning(s, `能源決策，${opt.label}，估算${opt.baseKwh}度變${opt.afterKwh}度`);
+    const out = finishGame(s);
+    out[0].text = shortText(`${opt.label} ${opt.baseKwh}→${opt.afterKwh}度模擬\n` + out[0].text);
+    return out;
+  }
+  if (s.state === 'voluntary') {
+    if (text === '先不試') {
+      s.state = 'done'; touch(s, 'voluntary_skip');
+      return msg('已通關✓\n沒回報，不算實際節電', ['重新開始', '記錄電器']);
+    }
+    if (text !== '願意試現實行動') return msg('自願試現實行動嗎？', ['願意試現實行動', '先不試']);
+    s.state = 'choose_action';
+    return msg('選一個現實行動👇', ACTIONS[currentCase(s).culprit]);
   }
   if (s.state === 'choose_action') {
-    const c = currentCase(s); const options = ACTIONS[c.culprit];
-    const reserved = ['隔天驗證', '每日打卡', '模擬下一天', '正式指認', 'AI偵探搭檔', '推理紀錄', '案件列表', '開始解謎', '7天挑戰'];
-    if (!options.includes(text) && (text.length < 4 || reserved.includes(text))) return msg('選明天行動👇', options);
-    s.caseRun.action = text; s.commitment = text; s.causes = [text]; touch(s, 'choose_action');
-    logReasoning(s, `行動，${text}`);
-    s.state = 'action_pending';
-    return msg(`好，明天做：${text}`, ['隔天驗證']);
+    const options = ACTIONS[currentCase(s).culprit];
+    if (!options.includes(text)) return msg('選一個現實行動👇', options);
+    s.voluntaryAction = text; s.caseRun.action = text; s.commitment = text;
+    if (s.campaign && s.campaign.results[0]) s.campaign.results[0].action = text;
+    touch(s, 'voluntary_action');
+    s.state = 'done';
+    return msg(`已通關✓ 自願做：${text}\n之後打回報行動`, ['回報行動', '重新開始']);
   }
-  if (s.state === 'action_pending') {
-    if (['隔天驗證', '每日打卡', '模擬下一天', '驗證行動'].includes(text)) {
-      if (s.experiment) s.experiment.simulatedDays++;
-      s.state = 'verify_action';
-      return msg('隔天了，有做到嗎？', ['有做到', '沒做到', '今天休息']);
+  if (['回報行動', '隔天驗證', '每日打卡', '驗證行動'].includes(text)) {
+    if (s.state === 'done' && s.voluntaryAction && !s.followup) {
+      s.state = 'followup_done';
+      return msg('自願回報，有做到嗎？', ['有做到', '沒做到', '今天休息']);
     }
-    return msg('明天回來驗證', ['隔天驗證']);
+    if (s.followup) return msg('已回報，估算不是實測', ['重新開始']);
+    return msg('先通關並選現實行動', ['開始解謎']);
   }
-  if (s.state === 'verify_action') {
+  if (s.state === 'followup_done') {
     if (!['有做到', '沒做到', '今天休息'].includes(text)) return msg('有做到嗎？', ['有做到', '沒做到', '今天休息']);
     s.pendingCheckin = { done: text === '有做到', rest: text === '今天休息' };
     s.state = 'verify_comfort';
@@ -668,7 +705,7 @@ function handle(s, raw, rng = Math.random) {
     s.state = 'verify_hours';
     const c = currentCase(s); const h = c.suspects[c.culprit].hours;
     const opts = [...new Set([0, Math.round(h / 2 * 10) / 10, h])].map(x => `${x}小時`);
-    return msg(`${c.culprit}今天開幾小時？`, opts);
+    return msg(`${c.culprit}實際開幾小時？`, opts);
   }
   if (s.state === 'verify_hours') {
     const hours = parseNumber(text);
@@ -677,21 +714,17 @@ function handle(s, raw, rng = Math.random) {
     const watts = c.suspects[c.culprit].watts;
     const afterKwh = Math.round(watts * hours / 1000 * 1000) / 1000;
     const baselineKwh = suspectKwh(c, c.culprit);
-    r.verification = {
+    s.followup = {
       done: s.pendingCheckin.done, rest: s.pendingCheckin.rest, comfort: s.pendingCheckin.comfort,
       hours, watts, baselineKwh, afterKwh, diffKwh: Math.round((baselineKwh - afterKwh) * 1000) / 1000,
-      date: today(),
+      date: today(), source: 'self_report_estimate',
     };
-    if (s.experiment) {
-      s.experiment.checkins.push({ day: c.day, phase: `Day${c.day} ${c.name}`, done: r.verification.done, rest: r.verification.rest, comfort: r.verification.comfort, date: today() });
-      s.experiment.day = Math.min(7, c.day + 1);
-    }
-    s.pendingCheckin = null; touch(s, 'verify_action');
-    const v = r.verification;
-    const head = `估算${v.diffKwh > 0 ? '少' + v.diffKwh + '度' : v.diffKwh < 0 ? '多' + (-v.diffKwh) + '度' : '沒變'}，`;
-    const out = completeCase(s);
-    out[0].text = shortText(head + out[0].text);
-    return out;
+    r.verification = s.followup;
+    if (s.campaign && s.campaign.results[0]) s.campaign.results[0].verification = s.followup;
+    if (s.experiment) s.experiment.checkins.push({ day: 1, phase: '自願回報', done: s.followup.done, rest: s.followup.rest, comfort: s.followup.comfort, date: today() });
+    s.pendingCheckin = null; s.state = 'done'; touch(s, 'voluntary_followup');
+    const v = s.followup;
+    return msg(`自我回報估算${v.diffKwh > 0 ? '少' + v.diffKwh + '度' : v.diffKwh < 0 ? '多' + (-v.diffKwh) + '度' : '沒變'}\n不是實測`, ['重新開始', '能源帳本']);
   }
   // 個人帳本記錄
   if (text === '記錄電器' && s.state !== 'record') return startRecord(s);
@@ -778,8 +811,8 @@ return msg(`情境推理${total}/6分`, ['繼續解謎']);
       out[0].text = shortText(`前測${score}/${QUIZ.length}分\n` + out[0].text);
       return out;
     }
-    s.experiment.postScore = score; s.pendingFinal = false; s.state = 'replay';
-    return msg(`後測${score}/${QUIZ.length}分\n${finalEndingText(s)}\n再玩一次嗎？`, REPLAY);
+    s.experiment.postScore = score; s.pendingFinal = false; s.state = 'voluntary';
+    return msg(`後測${score}/${QUIZ.length}分\n${finalEndingText(s)}\n自願試現實行動嗎？`, ['願意試現實行動', '先不試']);
   }
   if (s.state === 'replay') {
     if (!REPLAY.includes(text)) return msg('再玩一次嗎？', REPLAY);
@@ -787,7 +820,7 @@ return msg(`情境推理${total}/6分`, ['繼續解謎']);
     return msg(finalEndingText(s), ['重新開始', '記錄電器']);
   }
   if (s.state === 'done') {
-    return msg('已結案', ['重新開始']);
+    return msg('已通關✓', s.voluntaryAction && !s.followup ? ['回報行動', '重新開始'] : ['重新開始']);
   }
   return msg('聽不懂，點按鈕👇', ['開始解謎', '使用說明']);
 }
@@ -796,5 +829,5 @@ module.exports = {
   newSession, handle, handlePhoto, help, pendingTask, ledgerText, cluesText, evidenceBagText,
   reasoningText, campaignText, coachText, experimentText, twinText, strategyText, verifyText,
   aiPartnerQuestion, CASES, CAMPAIGN_CASES, SUSPECTS, SEARCH_TYPES, ROLES, QUIZ, HABITS, COMFORT, REPLAY,
-  INVESTIGATION_POINTS, REASONS, shortText,
+  INVESTIGATION_POINTS, REASONS, shortText, ACTS, EVENT_CARDS, decisionOptions, startSingleCase,
 };

@@ -41,7 +41,7 @@ const server = http.createServer((req, res) => {
   const url = new URL(req.url, 'http://localhost');
   if (req.method === 'GET' && (url.pathname === '/' || url.pathname === '/health')) {
     res.writeHead(200, { 'Content-Type': 'application/json' });
-    return res.end(JSON.stringify({ ok: true, service: 'wattwise-line-bot', version: 'v2' }));
+    return res.end(JSON.stringify({ ok: true, service: 'wattwise-line-bot', version: 'v3' }));
   }
   if (req.method === 'GET' && url.pathname.startsWith('/api/teacher/')) {
     if (!TEACHER_TOKEN) { res.writeHead(503, { 'Content-Type': 'application/json' }); return res.end(JSON.stringify({ error: 'TEACHER_TOKEN not configured' })); }
@@ -86,7 +86,7 @@ const server = http.createServer((req, res) => {
             '建立場次', '教師建立場次', '教師接手', '人工接手', '結束接手', '搜查現場', '搜查', '電器圖鑑',
             '說出暗示句', '情境試算', '省電試算', '選下一個案件', '下一個案件', '案件一', '案件二', '案件三',
             'Day1', 'Day2', 'Day3', 'Day4', 'Day5', 'Day6', 'Day7',
-            '加入7天挑戰', '加入14天實驗', '模擬下一天'];
+            '加入7天挑戰', '加入14天實驗', '模擬下一天', '一次破案', '查凌晨紀錄', '看小紅燈', '對室友證詞', '問怕熱室友', '查加熱燈', '願意試現實行動', '先不試', '回報行動', '維持原樣', '洗澡前再開熱水器', '洗完澡就關熱水器', '縮短洗澡時間5分鐘'];
           const inFlow = s.state !== 'idle' && s.state !== 'done';
           const mentioned = !!(event.message.mention && event.message.mention.mentionees && event.message.mention.mentionees.some(m => m.isSelf));
           const isGroup = event.source && (event.source.type === 'group' || event.source.type === 'room');

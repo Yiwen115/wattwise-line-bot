@@ -1,6 +1,6 @@
 'use strict';
 // 教師儀表板資料接口，純函式，輸入 sessions Map 或陣列，輸出彙總 JSON 與 CSV
-// 度數分實測與估算，碳排沒係數來源不換算，7天挑戰含前後測與打卡完成率
+// 度數分實測與估算，單次三幕破案，現實行動回報自願，沒回報不宣稱實際節電
 const { pendingTask } = require('./game');
 const { summarizeLedger } = require('./energy');
 const { buildTwin, verifyEffect } = require('./upgrade');
@@ -22,7 +22,7 @@ function sessionRow(key, s) {
     pendingTask: pendingTask(s), caseId: s.caseId, prediction: s.prediction, predictionReason: s.predictionReason || null,
     culprit: s.culprit, tiedTop: s.tiedTop || [],
     voteHit: s.prediction && s.tiedTop && s.tiedTop.length ? s.tiedTop.includes(s.prediction) : null,
-    campaignDay: s.caseRun ? s.caseRun.day : null,
+    campaignDay: s.act || null, act: s.act || null, eventCards: s.eventCards || [], decision: s.decision || null, voluntaryAction: s.voluntaryAction || null, followup: s.followup || null, gameCompleted: !!s.gameCompleted,
     investigationPoints: s.caseRun ? s.caseRun.points : null,
     evidenceCollected: s.caseRun ? s.caseRun.evidence : [],
     evidenceCount: s.caseRun ? s.caseRun.evidence.length : 0,
@@ -42,8 +42,8 @@ function sessionRow(key, s) {
     caseResults: s.campaign ? s.campaign.results : [],
     solvedCount: s.campaign ? s.campaign.results.filter(r => r.solved).length : 0,
     reasoningLog: s.reasoningLog || [],
-    action: s.caseRun ? s.caseRun.action : null,
-    actionVerification: s.caseRun ? s.caseRun.verification : null,
+    action: s.voluntaryAction || (s.caseRun ? s.caseRun.action : null),
+    actionVerification: s.followup || (s.caseRun ? s.caseRun.verification : null),
     entries: s.entries || [], entryCount: (s.entries || []).length,
     totalDailyKwh: sum ? round2(sum.totalDailyKwh) : null,
     monthlyKwh: sum ? round2(sum.monthlyKwh) : null,
@@ -115,7 +115,7 @@ function buildDashboard(sessions, classCode) {
       totalEscapes: rows.reduce((a, r) => a + r.escapes, 0),
       avgReasoningScore: rows.filter(r => r.reasoningScore != null).length
         ? round2(rows.filter(r => r.reasoningScore != null).reduce((a, r) => a + r.reasoningScore, 0) / rows.filter(r => r.reasoningScore != null).length) : null,
-      note: '度數多為估算，實測與估算分開看，碳排沒有係數來源不換算，模擬推進天數不是真的過了這麼多天',
+      note: '單次三幕破案，策略度數是模擬估算，現實行動沒自願回報不宣稱實際節電，自我回報估算不是實測',
     },
     caseCount, causeCount, culpritCount, comfortCount, replayCount, twinCount, verdictCount,
     misconceptions: rows.filter(r => r.voteHit === false).map(r => ({ group: r.group, prediction: r.prediction, culprit: r.culprit })),
@@ -130,10 +130,10 @@ function csvCell(v) {
 function toCSV(sessions, classCode) {
   const { rows } = buildDashboard(sessions, classCode);
   const header = ['場次加入碼', '組別', '角色', '模式', '狀態', '未完成任務', '案件', '押注嫌疑犯', '押注理由', '真兇', '押注猜中',
-    '案件天數', '調查點剩餘', '證據數', '已收集證據', 'AI搭檔追問次數', '改押注次數', '正式指認', '指認證據', '耗電計算', '推理理由', '推理分數', '破案判定', '指認次數', '逃脫次數', '已破案件數', '現實行動', '隔天驗證做到', '隔天驗證估算度數',
+    '目前幕數', '調查點剩餘', '證據數', '已收集證據', 'AI搭檔追問次數', '改押注次數', '正式指認', '指認證據', '耗電計算', '推理理由', '推理分數', '破案判定', '指認次數', '逃脫次數', '已破案件數', '自願現實行動', '自願回報做到', '自願回報估算度數',
     '電器筆數', '一天估算度數', '一個月估算度數', '待機一天度數', '待機佔比', '實測筆數', '估算筆數',
-    '驗證一天度數', '估算省下度數', '多重原因', '證據不足', '承諾挑戰', '挑戰開始日期', '挑戰天數', '打卡次數', '做到次數', '做到率',
-    '前測分數', '後測分數', '進步分數', '模擬推進天數', '舒適度', '第二次意願', '結局', '失敗原因', '是否完成', '數位孿生類型', '孿生信心', '情境推理題數', '情境推理分數', '選定策略', '驗證結論', '證據等級', '電表記錄次數'];
+    '驗證一天度數', '估算省下度數', '多重原因', '證據不足', '選定策略', '測試開始日期', '目前幕數', '自願回報次數', '做到次數', '做到率',
+    '前測分數', '後測分數', '進步分數', '模擬估算標記', '舒適度', '第二次意願', '結局', '失敗原因', '是否完成', '數位孿生類型', '孿生信心', '情境推理題數', '情境推理分數', '選定策略', '驗證結論', '證據等級', '電表記錄次數'];
   const lines = rows.map(r => [
     r.classCode, r.group, r.role, r.mode, r.state, r.pendingTask, r.caseId, r.prediction, r.predictionReason, r.culprit,
     r.voteHit == null ? '' : r.voteHit ? '是' : '否',
